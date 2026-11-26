@@ -2,10 +2,10 @@
 
 | Estudo | População e contraste | Tabelas |
 |---|---|---|
-| Abner Costa | Brasil, Ridge histórico versus histórico + MERGE/SAMeT nas mesmas referências com meteorologia completa (BR-30) | `metrics.csv`, `paired_event_bootstrap.csv`, `abner_alvo.csv` |
+| Abner Costa | Brasil, Ridge histórico versus histórico + MERGE/SAMeT nas mesmas referências com meteorologia completa (BR-30) | `metrics.csv`, `paired_event_bootstrap.csv`, `abner_alvo.csv`, `baselines_common_keys.csv` |
 | Pedro Lagden | Teste MATOPIBA, CART treinada no Brasil versus CART treinada no MATOPIBA (BR-07; checagem BR-08) | `independent_metrics.csv`, `independent_paired_comparisons.csv`, `pedro_alvo.csv` |
 
-Os arquivos `*_alvo.csv` descrevem alvos por referência no teste: quantis 0,50/0,90/0,99; a última coluna é a média, entre eventos, do MAE do comparador zero. Não misturar os denominadores dos dois estudos. As tabelas são agregadas e não contêm geometrias nem identificadores de eventos.
+Os arquivos `*_alvo.csv` descrevem alvos por referência no teste: quantis 0,50/0,90/0,99; a última coluna é a média, entre eventos, do MAE do comparador zero. `baselines_common_keys.csv` traz zero, última taxa e média móvel recalculados exatamente nas chaves comuns A/B. Não misturar os denominadores dos dois estudos. As tabelas são agregadas e não contêm geometrias nem identificadores de eventos.
 
 **Dados:** [Brasil v1.0.0](https://huggingface.co/datasets/abnercosta97/brazil-fire-events-2025-2026/tree/v1.0.0), [MATOPIBA v1.0.0](https://huggingface.co/datasets/abnercosta97/matopiba-fire-events/tree/v1.0.0). Abrir os manifestos dos releases e verificar hashes antes do processamento. Meteorologia: [catálogo STAC do INPE](https://data.inpe.br/docs/stac/), coleções `prec_merge_daily-1` e `samet_daily-1`. O catálogo é dinâmico; o snapshot local usado no experimento não é uma versão pública garantida dos rasters.
 
