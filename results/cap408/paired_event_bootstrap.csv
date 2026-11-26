@@ -1,0 +1,13 @@
+horizon_days,split,stratum,comparison,events,references,event_weighted_mae_difference_ha_day,ci95_low,ci95_high,bootstrap_seed,bootstrap_replicates,positive_favors
+1,validation,all_Brazil,A_historical_minus_B_historical_plus_meteo,9525,20386,-1.6712179201016824,-1.8551588183248457,-1.5033453105498937,42,1000,B_historical_plus_meteo
+1,validation,MATOPIBA_selected_event,A_historical_minus_B_historical_plus_meteo,2838,6312,-2.750814756463791,-3.077957960693806,-2.407448871879404,42,1000,B_historical_plus_meteo
+1,validation,other_Brazil_selected_event,A_historical_minus_B_historical_plus_meteo,6687,14074,-1.2130310169170462,-1.405797597259653,-0.9990902492841637,42,1000,B_historical_plus_meteo
+1,test,all_Brazil,A_historical_minus_B_historical_plus_meteo,17849,55609,-2.077148501106661,-2.223357853840172,-1.936088985408576,42,1000,B_historical_plus_meteo
+1,test,MATOPIBA_selected_event,A_historical_minus_B_historical_plus_meteo,4374,12752,-2.979506689847684,-3.2621958022572923,-2.6892492599980073,42,1000,B_historical_plus_meteo
+1,test,other_Brazil_selected_event,A_historical_minus_B_historical_plus_meteo,13475,42857,-1.784242028560966,-1.9577879428604903,-1.604400266326804,42,1000,B_historical_plus_meteo
+3,validation,all_Brazil,A_historical_minus_B_historical_plus_meteo,4915,10547,-3.7076205127682687,-4.129693797967985,-3.2718963734598216,42,1000,B_historical_plus_meteo
+3,validation,MATOPIBA_selected_event,A_historical_minus_B_historical_plus_meteo,1413,3033,-5.292747507207178,-6.184893130975962,-4.32895196933731,42,1000,B_historical_plus_meteo
+3,validation,other_Brazil_selected_event,A_historical_minus_B_historical_plus_meteo,3502,7514,-3.068047570694545,-3.5871263694296145,-2.609034716000521,42,1000,B_historical_plus_meteo
+3,test,all_Brazil,A_historical_minus_B_historical_plus_meteo,9747,33834,-3.934765997081183,-4.231922298606058,-3.595673165366941,42,1000,B_historical_plus_meteo
+3,test,MATOPIBA_selected_event,A_historical_minus_B_historical_plus_meteo,2358,7306,-5.0437299534102475,-5.756680113317951,-4.378258870392643,42,1000,B_historical_plus_meteo
+3,test,other_Brazil_selected_event,A_historical_minus_B_historical_plus_meteo,7389,26528,-3.5808700694828706,-3.966486141964118,-3.230776394771983,42,1000,B_historical_plus_meteo
