@@ -9,6 +9,8 @@ from shapely import from_wkt
 from shapely.ops import transform, unary_union
 
 _TO_EQUAL_AREA = Transformer.from_crs("EPSG:4326", "EPSG:6933", always_xy=True).transform
+AREA_MONOTONIC_TOLERANCE_HA = 1e-6
+GEOMETRY_REPAIR_POLICY = "reject_and_audit_original"
 
 
 def union_area_hectares(wkts: Iterable[str | None]) -> float:

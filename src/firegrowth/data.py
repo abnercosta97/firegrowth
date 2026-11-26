@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+from typing import Any
 
 import duckdb
 import pandas as pd
@@ -14,14 +15,56 @@ REQUIRED = {
 }
 
 
+def manifest_file_entries(manifest: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
+    """Normalize legacy filename maps and Hugging Face path-entry arrays.
+
+    Returns ``(logical_name, relative_path, entry)`` without allowing paths to
+    escape the dataset root.
+    """
+    files = manifest.get("files")
+    if isinstance(files, dict):
+        candidates = [
+            (str(name), str(entry.get("path", f"data/{name}")), entry)
+            for name, entry in files.items()
+            if isinstance(entry, dict)
+        ]
+        if len(candidates) != len(files):
+            raise ValueError("manifest files mapping entries must be objects")
+    elif isinstance(files, list):
+        candidates = []
+        for entry in files:
+            if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
+                raise ValueError("manifest files array entries require a string path")
+            candidates.append((entry["path"], entry["path"], entry))
+    else:
+        raise ValueError("manifest files must be an object or an array")
+
+    normalized: list[tuple[str, str, dict[str, Any]]] = []
+    seen_paths: set[str] = set()
+    for logical_name, relative_path, entry in candidates:
+        path = PurePosixPath(relative_path)
+        if path.is_absolute() or ".." in path.parts or not path.parts:
+            raise ValueError(f"manifest contains unsafe relative path: {relative_path!r}")
+        normalized_path = path.as_posix()
+        if normalized_path in seen_paths:
+            raise ValueError(f"manifest contains duplicate file path: {normalized_path}")
+        if not isinstance(entry.get("sha256"), str):
+            raise ValueError(f"manifest entry has no sha256: {logical_name}")
+        seen_paths.add(normalized_path)
+        normalized.append((logical_name, normalized_path, entry))
+    return normalized
+
+
 def read_table(root: str | Path, name: str) -> pd.DataFrame:
     """Read one release table from a local dataset directory."""
     path = Path(root) / "data" / f"{name}.parquet"
     if not path.exists():
         raise FileNotFoundError(path)
-    return duckdb.connect(database=":memory:").execute(
-        "SELECT * FROM read_parquet(?)", [str(path)]
-    ).fetchdf()
+    return (
+        duckdb.connect(database=":memory:")
+        .execute("SELECT * FROM read_parquet(?)", [str(path)])
+        .fetchdf()
+    )
 
 
 def validate_release(root: str | Path) -> dict[str, object]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import pandas as pd
 
 from .data import read_table, validate_release
 from .pipeline import _write_parquet, build_supervised
-from .splits import temporal_split
+from .splits import assign_evaluation
 
 
 def _read_parquet(path: Path) -> pd.DataFrame:
@@ -48,7 +49,8 @@ def build_event_summary(
     daily = daily.sort_values(["event_id", "observation_date"])
     daily["gap_days"] = daily.groupby("event_id")["observation_date"].diff().dt.days
     daily["area_increment_ha"] = daily.groupby("event_id")["cumulative_area_ha"].diff()
-    daily["growth_ha_day"] = daily["area_increment_ha"] / daily["gap_days"]
+    daily["interval_growth_ha_day"] = daily["area_increment_ha"] / daily["gap_days"]
+    daily["daily_growth_ha_day"] = daily["interval_growth_ha_day"].where(daily["gap_days"].eq(1))
     daily_stats = (
         daily.groupby("event_id")
         .agg(
@@ -57,9 +59,12 @@ def build_event_summary(
             last_observation=("observation_date", "max"),
             initial_area_ha=("cumulative_area_ha", "first"),
             final_area_ha=("cumulative_area_ha", "last"),
-            max_growth_ha_day=("growth_ha_day", "max"),
-            mean_growth_ha_day=("growth_ha_day", "mean"),
-            median_growth_ha_day=("growth_ha_day", "median"),
+            max_growth_ha_day=("interval_growth_ha_day", "max"),
+            mean_growth_ha_day=("interval_growth_ha_day", "mean"),
+            median_growth_ha_day=("interval_growth_ha_day", "median"),
+            max_daily_growth_ha_day=("daily_growth_ha_day", "max"),
+            n_valid_growth=("interval_growth_ha_day", "count"),
+            n_valid_daily_growth=("daily_growth_ha_day", "count"),
             max_gap_days=("gap_days", "max"),
         )
         .reset_index()
@@ -120,7 +125,7 @@ def build_reconstruction_audit(fronts: pd.DataFrame, event_daily: pd.DataFrame) 
     source["observation_date"] = pd.to_datetime(source["observation_date_utc"]).dt.date
     original = source.groupby(["event_id", "observation_date"], as_index=False).agg(
         source_front_count=("front_id", "nunique"),
-        delta_area_original_ha=("delta_area", "sum"),
+        delta_area_original_ha=("delta_area", lambda values: values.sum(min_count=1)),
     )
     reconstructed = event_daily.copy()
     reconstructed["observation_date"] = pd.to_datetime(reconstructed["observation_date"]).dt.date
@@ -191,15 +196,28 @@ def _figures(
 
     growth = event_daily["growth_ha_day"].replace([np.inf, -np.inf], np.nan).dropna()
     fig, ax = plt.subplots(figsize=(7, 4))
-    ax.hist(np.clip(growth, growth.quantile(0.01), growth.quantile(0.99)), bins=60)
+    ax.hist(growth, bins=60)
     ax.set(
         title="Crescimento observado por dia",
-        xlabel="ha/dia (limitado aos percentis 1–99)",
+        xlabel="ha/dia (distribuição completa)",
         ylabel="Evento–dia",
     )
     fig.tight_layout()
     fig.savefig(out / "growth_distribution.png", dpi=160)
     plt.close(fig)
+
+    if not growth.empty:
+        clipped = np.clip(growth, growth.quantile(0.01), growth.quantile(0.99))
+        fig, ax = plt.subplots(figsize=(7, 4))
+        ax.hist(clipped, bins=60)
+        ax.set(
+            title="Crescimento observado por dia — visualização P1–P99",
+            xlabel="ha/dia (valores limitados visualmente aos percentis 1–99)",
+            ylabel="Evento–dia",
+        )
+        fig.tight_layout()
+        fig.savefig(out / "growth_distribution_p01_p99.png", dpi=160)
+        plt.close(fig)
 
     counts = target.groupby(["horizon_days", "eligible"]).size().unstack(fill_value=0)
     fig, ax = plt.subplots(figsize=(6, 4))
@@ -231,6 +249,8 @@ def run_exploratory_analysis(
 ) -> dict[str, object]:
     """Generate descriptive tables, figures and a Markdown report."""
     root, benchmark, report = Path(dataset_root), Path(benchmark_root), Path(report_root)
+    if report.exists() and any(report.iterdir()):
+        raise FileExistsError("use a new empty report directory")
     report.mkdir(parents=True, exist_ok=True)
     validation = validate_release(root)
     if not validation["valid"]:
@@ -241,6 +261,12 @@ def run_exploratory_analysis(
     detections = read_table(root, "detections")
     coverage = read_table(root, "coverage")
     event_daily = _read_parquet(benchmark / "event_daily.parquet")
+    benchmark_manifest = json.loads((benchmark / "manifest.json").read_text(encoding="utf-8"))
+    configuration = benchmark_manifest.get("configuration", {})
+    partition_config = configuration.get("partitions", {})
+    horizons = configuration.get("horizons_days", [1, 3])
+    moving_average_window = int(configuration.get("moving_average_window", 3))
+    area_tolerance = float(configuration.get("area_monotonic_tolerance_ha", 1e-6))
     summary = build_event_summary(events, fronts, sensors, event_daily)
     summary["start_year"] = pd.to_datetime(summary["first_observation"]).dt.year
     summary["start_month"] = pd.to_datetime(summary["first_observation"]).dt.month
@@ -285,6 +311,7 @@ def run_exploratory_analysis(
             median_fronts=("front_count", "median"),
             median_final_area_ha=("final_area_ha", "median"),
             median_max_growth_ha_day=("max_growth_ha_day", "median"),
+            n_valid_growth=("n_valid_growth", "sum"),
         )
         .reset_index(),
         report / "type_statistics.csv",
@@ -298,6 +325,7 @@ def run_exploratory_analysis(
             mean_fronts=("front_count", "mean"),
             median_final_area_ha=("final_area_ha", "median"),
             median_max_growth_ha_day=("max_growth_ha_day", "median"),
+            n_valid_growth=("n_valid_growth", "sum"),
         )
         .reset_index(),
         report / "duration_bin_statistics.csv",
@@ -337,13 +365,20 @@ def run_exploratory_analysis(
         report / "spatial_detection_statistics.csv",
     )
     targets = []
-    for horizon in (1, 3):
-        target = build_supervised(event_daily, coverage, horizon)
-        target["partition"] = "unassigned"
-        parts = temporal_split(target, target_end_column="target_end")
-        for name, part in parts.items():
-            if name != "excluded":
-                target.loc[part.index, "partition"] = name
+    for horizon in horizons:
+        target = build_supervised(
+            event_daily,
+            coverage,
+            int(horizon),
+            moving_average_window=moving_average_window,
+            area_monotonic_tolerance_ha=area_tolerance,
+        )
+        target = assign_evaluation(
+            target,
+            train_end=str(partition_config.get("train_end", "2025-09-30")),
+            validation_end=str(partition_config.get("validation_end", "2025-12-31")),
+            purge_scope=str(partition_config.get("purge_scope", "group")),
+        )
         targets.append(target)
     target = pd.concat(targets, ignore_index=True)
     _write_parquet(target, report / "target_statistics.parquet")
@@ -374,6 +409,11 @@ def run_exploratory_analysis(
         report / "figures",
     )
     quality = {
+        "dataset_revision": benchmark_manifest.get("dataset_revision"),
+        "dataset_commit": benchmark_manifest.get("dataset_commit"),
+        "benchmark_manifest_sha256": hashlib.sha256(
+            (benchmark / "manifest.json").read_bytes()
+        ).hexdigest(),
         "dataset_validation": validation,
         "events": int(len(events)),
         "fronts": int(len(fronts)),
@@ -383,6 +423,7 @@ def run_exploratory_analysis(
         "events_with_single_day": int((summary["observed_days"] == 1).sum()),
         "events_crossing_year_boundary": int(summary["crosses_year_boundary"].sum()),
         "meteorology_included": False,
+        "benchmark_configuration": configuration,
     }
     (report / "quality_report.json").write_text(
         json.dumps(quality, indent=2, default=str), encoding="utf-8"

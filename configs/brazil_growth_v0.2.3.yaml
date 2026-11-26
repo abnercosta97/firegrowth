@@ -1,0 +1,54 @@
+dataset_id: "abnercosta97/brazil-fire-events-2025-2026"
+dataset_revision: "v1.0.0"
+dataset_commit: "3051000e99a064fdbe68495c64e818fb9e916f98"
+protocol_version: "benchmark-v0.2.3"
+audit_protocol_version: "scientific-audit-v0.2.3"
+region: BRASIL
+area_measurement_scope: full_event_footprint_for_region_intersecting_events
+reference_period: [2025-01-01, 2026-11-09]
+development_year: 2025
+test_year: 2026
+horizons_days: [1, 3]
+reference_definition: utc_day_close_retrospective
+target_protocol: conditional_exact_future_front
+target: observed_front_union_increment_since_reference_ha
+target_rate: mean_observed_increment_over_horizon_ha_per_day
+coverage_policy: "front_rows_exact_future; bundle_flags_audit_only"
+bundle_coverage_flags: retain_and_report_never_use_as_event_front_eligibility
+primary_history_cohort: C2
+sensitivity_history_cohorts: [C3, C4]
+partitions:
+  train_end: "2025-09-30"
+  validation_end: "2025-12-31"
+  purge_scope: group
+evaluation_partitions: [train, validation]
+history_policy: at_or_before_reference
+moving_average_window: 3
+bootstrap:
+  seed: 42
+  replicates: 1000
+area_crs: EPSG:6933
+area_monotonic_tolerance_ha: 0.000001
+geometry_repair_policy: reject_and_audit_original
+baselines: [zero, last_value, moving_average]
+models:
+  enabled: true
+  seed: 42
+  temporal_cv_folds:
+    - train_end: "2025-04-30"
+      validation_start: "2025-05-01"
+      validation_end: "2025-06-30"
+    - train_end: "2025-06-30"
+      validation_start: "2025-07-01"
+      validation_end: "2025-07-31"
+    - train_end: "2025-07-31"
+      validation_start: "2025-08-01"
+      validation_end: "2025-09-30"
+  ridge_alphas: [0.1, 1.0, 10.0, 100.0]
+  tree_max_depths: [3, 5, 8]
+  tree_min_samples_leaf: [25, 50, 100]
+metrics: [mae, rmse, bias]
+meteorology:
+  samet_collection: samet_daily-1
+  merge_collection: prec_merge_daily-1
+  relative_humidity: pending
